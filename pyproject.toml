@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "figkit"
+version = "0.2.0"
+description = "End-to-end paper figures: learn from papers found and read through alphaXiv, then render publication-quality plots, diagrams (with icons), and schematics from declarative specs. CLI and MCP server for agents."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Devichand", email = "devichand579@gmail.com"}]
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=1.23",
+    "pyyaml>=6",
+    "networkx>=3",
+    "pillow>=9",
+    "wordcloud>=1.9",
+    "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+dev = ["pytest>=7", "mcp>=1.2"]
+
+[project.scripts]
+figkit = "figkit.cli:main"
+figkit-mcp = "figkit.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["figkit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
