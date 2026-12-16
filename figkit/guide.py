@@ -77,5 +77,26 @@ def build_guide() -> str:
     if rest:
         lines.append("\n### Other / plugins")
         lines += [f"- {p.name}: {p.summary}" for p in rest]
-    lines += ["", RECIPES, DESIGN]
+    lines += ["", RECIPES, ANIMATION, DESIGN]
     return "\n".join(lines)
+
+
+ANIMATION = """\
+## GIF animation
+Any figure type can animate through render_figure / render_spec_file. Add animation:
+  {frames: [{}, {data: {values: [3, 4]}}], fps: 10, loop: 0}
+to a base spec whose params use {$ref: values}. Each frame merges dictionaries with the BASE independently;
+lists (including panels/layers) replace entirely. Complete frame specs also work without base panels.
+No interpolation: supply every desired frame. Plugins, $file assets and all plot types work as usual.
+animation settings: fps OR duration (milliseconds scalar/list); loop (0 forever, null once, positive repeat count);
+size [width,height] pixels (fit/pad); background (Pillow color or null transparent); colors 2-256;
+dither true, optimize false, disposal 2 (clear). Defaults: 10 fps, infinite loop, white background, 256 colors.
+Timing rounds to 10 ms. GIF supports binary alpha only; identical frames can merge while retaining duration.
+Keep figure.size and axes limits fixed; without animation.size all frames must have equal dimensions.
+output defaults: formats [gif], dpi 100. Extra formats save the first frame. tight_bbox must be false.
+validate_figure checks every frame and setting. MCP previews show the first frame; open the GIF for playback.
+Existing images: images_to_gif(paths, name, settings, preview, base_dir), or
+CLI: figkit gif frame1.png frame2.png -o movie.gif --fps 10 --loop 0.
+Python: save_gif(iterable_of_Pillow_images_or_paths, out_path, **settings).
+All frames are held in memory; choose reasonable dimensions and frame counts.
+"""

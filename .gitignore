@@ -5,6 +5,7 @@
 **/.pytest_cache
 figkit_output/
 .mplconfig/
+.venv/
 # Models
 **/*.pt
 **/*.pkl

@@ -110,6 +110,31 @@ load_spec(path)                                   # .yaml/.yml or .json
 
 Data values: `{$ref: key}` points into the spec's `data:` block; `{$file: path, key: a.b}` loads JSON/YAML, `{$file: x.csv, column: c}` (or `columns: [...]`) loads CSV, and `{$file: x.npy}` loads arrays.
 
+## GIF animation
+
+Add `animation: {frames: [{}, {data: {values: [3, 4]}}], fps: 10, loop: 0}` to any figure spec.
+Each frame independently overrides the base: dictionaries merge, lists replace. Use `$ref` data to avoid
+repeating panels. All figure types/plugins work. Full figure specs can also be supplied as frames.
+`validate_spec` checks every frame; `render_spec` renders the GIF. `build_figure` is for static specs only.
+
+```python
+render_animation(spec, base_dir=".", out_path=None) -> [Path]
+save_gif(images_or_paths, out_path, *, fps=None, duration=None, loop=0, size=None,
+         background="white", colors=256, dither=True, optimize=False, disposal=2) -> Path
+```
+
+GIF settings belong under `animation` in specs. Choose `fps` (default 10) OR `duration` in milliseconds
+(scalar or one per frame). `loop=0` repeats forever; `None`/`null` plays once. `size=[width,height]`
+fits/pads without stretching; otherwise all frames must match dimensions. `background=None` preserves
+binary transparency. Timing rounds to 10 ms; GIF supports 2–256 palette colors. Identical frames may merge.
+Keep axis limits fixed to avoid jitter. `output.dpi` defaults to 100; `output.formats` defaults to `[gif]`
+and must include `gif`. Additional formats save the first frame. Tight bounding-box cropping is unsupported.
+All frames are explicit (no interpolation) and held in memory. Image paths contribute their first frame.
+
+CLI: `figkit render animation.yaml` or `figkit gif frame1.png frame2.png -o movie.gif --fps 10`.
+MCP: `render_figure` / `render_spec_file` accept animation specs; `images_to_gif(paths, name, settings, preview, base_dir)`
+assembles images. Previews are first-frame PNGs. See `examples/animated_bar.yaml` and README for all settings.
+
 ## MCP server
 
 `figkit-mcp` / `python -m figkit.mcp_server` design tools: `papers_search(question, keywords, difficulty, prioritize, published_after, published_before)` and `paper_read(paper, queries, full_text)` (both call alphaXiv and need `$ALPHAXIV_API_KEY`), `paper_figures(paper, figures, images, max_images)` (arXiv HTML, else crops of the PDF; no key). Build tools: `figure_guide`, `list_figure_types(tag)`, `describe_figure_type(name)`, `example_figure_spec(name)`, `validate_figure(spec)`, `render_figure(spec, name, formats, preview)`, `quick_plot(type, params, axes, size, style, legend, name, formats, preview)`, `render_spec_file(path)`. Icon tools: `icon_search(query, sets, limit)`, `icon_fetch(name, color, file_name)`, `icon_draw(file_name, svg | pixels + palette)`, `icon_prepare(path, names, colors, gap)`; icons land in `$FIGKIT_OUTPUT_DIR/icons`. Output goes to `$FIGKIT_OUTPUT_DIR` (default `./figkit_output`); relative assets resolve against `$FIGKIT_ASSET_DIR`; paper pages and figures are cached in `$FIGKIT_PAPERS_CACHE` (default `~/.cache/figkit/papers`).
