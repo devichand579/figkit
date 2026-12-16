@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import warnings
 from pathlib import Path
@@ -9,13 +10,24 @@ from typing import Any, Sequence
 
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
+from PIL import Image
 
 from figkit.fit import fit_texts
+from figkit.gif import save_gif
 
-SUPPORTED_FORMATS = ("pdf", "svg", "eps", "png", "jpg", "jpeg", "tif", "tiff")
+SUPPORTED_FORMATS = ("pdf", "svg", "eps", "png", "jpg", "jpeg", "tif", "tiff", "gif")
 
 # macOS system fonts (e.g. Helvetica.ttc) make fontTools warn on every PDF subset; the output is fine.
 logging.getLogger("fontTools").setLevel(logging.ERROR)
+
+
+def prepare_figure(fig: Figure, pad: float = 2, tight: bool = True) -> None:
+    """Apply the same layout and text fitting to static figures and animation frames."""
+    if tight:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            fig.tight_layout(pad=pad)
+    fit_texts(fig)
 
 
 def finalize_figure(
@@ -43,12 +55,7 @@ def finalize_figure(
     if bad:
         raise ValueError(f"Unsupported formats {bad}; choose from {SUPPORTED_FORMATS}")
 
-    if tight:
-        with warnings.catch_warnings():
-            # 3D axes and inset axes are not tight_layout-compatible; matplotlib warns but still lays out the rest.
-            warnings.simplefilter("ignore", UserWarning)
-            fig.tight_layout(pad=pad)
-    fit_texts(fig)
+    prepare_figure(fig, pad, tight)
     if tight_bbox:
         savefig_kwargs.setdefault("bbox_inches", "tight")
     stem.parent.mkdir(parents=True, exist_ok=True)
@@ -56,7 +63,14 @@ def finalize_figure(
     saved = []
     for fmt in formats:
         path = stem.with_suffix(f".{fmt.lower()}")
-        fig.savefig(path, dpi=dpi, **savefig_kwargs)
+        if fmt.lower() == "gif":
+            with io.BytesIO() as buffer:
+                fig.savefig(buffer, format="png", dpi=dpi, **savefig_kwargs)
+                buffer.seek(0)
+                with Image.open(buffer) as frame:
+                    save_gif([frame], path, background=None if savefig_kwargs.get("transparent") else "white")
+        else:
+            fig.savefig(path, dpi=dpi, **savefig_kwargs)
         saved.append(path)
     if close:
         plt.close(fig)

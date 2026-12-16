@@ -21,6 +21,8 @@ New plot types: decorate `fn(ax, **params)` with `@figkit.register_plot("name")`
 from typing import Any
 
 from figkit.export import finalize_figure
+from figkit.animation import render_animation
+from figkit.gif import save_gif
 from figkit.layout import collect_legend_entries, create_subplots, legend_panel, style_axes
 from figkit.legend import add_legend_entry
 from figkit.plots._common import annotate_bars
@@ -40,5 +42,5 @@ __all__ = [
     "DEFAULT_COLORS", "PALETTE", "STYLE_PRESETS", "FigureStyle", "add_legend_entry", "alpha_ramp",
     "annotate_bars", "apply_publication_style", "build_figure", "collect_legend_entries", "create_subplots",
     "finalize_figure", "get_plot", "legend_panel", "list_plots", "load_plugin", "load_spec", "plot",
-    "register_plot", "render_spec", "style_axes", "validate_spec",
+    "register_plot", "render_spec", "render_animation", "save_gif", "style_axes", "validate_spec",
 ]

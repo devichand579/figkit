@@ -17,6 +17,7 @@ import matplotlib
 import yaml
 
 from figkit import icons, papers
+from figkit.gif import save_gif
 from figkit.registry import get_plot, list_plots, load_plugin
 from figkit.spec import AXES_KEYS, load_spec, render_spec, validate_spec
 from figkit.style import PALETTE, STYLE_PRESETS
@@ -110,6 +111,22 @@ def cmd_render(args: argparse.Namespace) -> int:
     except Exception as exc:
         return _fail([f"{type(exc).__name__}: {exc}"], args.json)
     _emit({"ok": True, "files": [str(p) for p in saved]}, args.json, "\n".join(str(p) for p in saved))
+    return 0
+
+
+def cmd_gif(args: argparse.Namespace) -> int:
+    try:
+        duration = None
+        if args.duration:
+            values = [float(v) for v in args.duration.split(",")]
+            duration = values[0] if len(values) == 1 else values
+        path = save_gif(args.frames, args.output, fps=args.fps, duration=duration,
+                        loop=None if args.once else args.loop, size=args.size,
+                        background=None if args.transparent else args.background, colors=args.colors,
+                        dither=not args.no_dither, optimize=args.optimize, disposal=args.disposal)
+    except Exception as exc:
+        return _fail([f"{type(exc).__name__}: {exc}"], args.json)
+    _emit({"ok": True, "files": [str(path)]}, args.json, str(path))
     return 0
 
 
@@ -208,6 +225,23 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("render", cmd_render, "Render a spec to image files")
     p.add_argument("spec")
     p.add_argument("-o", "--output", help="Override output path (suffix optional)")
+    p = add("gif", cmd_gif, "Combine images into a GIF in the supplied order")
+    p.add_argument("frames", nargs="+", help="Image paths, in playback order (first frame of each image)")
+    p.add_argument("-o", "--output", required=True, help="Output GIF path")
+    timing = p.add_mutually_exclusive_group()
+    timing.add_argument("--fps", type=float, help="Frames per second (default 10)")
+    timing.add_argument("--duration", help="Milliseconds per frame, or comma-separated per-frame durations")
+    looping = p.add_mutually_exclusive_group()
+    looping.add_argument("--loop", type=int, default=0, help="Repeat count; 0 loops forever (default)")
+    looping.add_argument("--once", action="store_true", help="Play once")
+    p.add_argument("--size", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"), help="Fit/pad frames to these pixels")
+    background = p.add_mutually_exclusive_group()
+    background.add_argument("--background", default="white", help="Background color (default white)")
+    background.add_argument("--transparent", action="store_true", help="Preserve binary transparency")
+    p.add_argument("--colors", type=int, default=256, help="Palette size, 2-256 (default 256)")
+    p.add_argument("--no-dither", action="store_true", help="Disable palette dithering")
+    p.add_argument("--optimize", action="store_true", help="Enable Pillow GIF optimization")
+    p.add_argument("--disposal", type=int, default=2, choices=range(4), help="GIF disposal method (default 2: clear)")
     add("info", cmd_info, "Show palette, style presets, and panel keys")
     p = add("papers", cmd_papers, "Any arXiv paper: search | read (alphaXiv, needs ALPHAXIV_API_KEY) | figures")
     p.add_argument("action", choices=["search", "read", "figures"])

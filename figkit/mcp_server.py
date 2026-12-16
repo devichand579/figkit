@@ -29,6 +29,7 @@ from figkit import icons as icons_mod
 from figkit import papers as papers_mod
 from figkit.cli import example_spec
 from figkit.guide import build_guide
+from figkit.gif import save_gif
 from figkit.registry import get_plot, list_plots
 from figkit.spec import load_spec, render_spec, validate_spec
 
@@ -43,7 +44,8 @@ mcp = FastMCP(
         "Build: bar/line/scatter/"
         "heatmap/radar plots, pass/fail grids, architecture diagrams, schematics, 3D landscapes, word clouds, "
         "multi-panel layouts. Start with figure_guide, then describe_figure_type for exact params, then "
-        "render_figure. Always look at the returned preview and iterate on overlaps or clipped labels. "
+        "render_figure. Animate any figure with animation.frames and GIF settings in its spec; "
+        "images_to_gif assembles existing images. Always look at the returned preview and iterate on overlaps or clipped labels. "
         "Icons for diagram nodes (`image: path`): icon_search + icon_fetch (openly licensed sets), icon_draw "
         "(you write an original SVG or pixel grid), icon_prepare (clean up and split any picture into transparent icons)."
     ),
@@ -73,25 +75,36 @@ def _text(payload: dict[str, Any]) -> TextContent:
 
 
 def _image(path: Path, max_px: int = PREVIEW_MAX_PX) -> ImageContent:
-    img = PILImage.open(path)
+    with PILImage.open(path) as source:
+        img = source.convert("RGBA")
     if max(img.size) > max_px:
         img.thumbnail((max_px, max_px))
     buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG", optimize=True)
+    background = PILImage.new("RGBA", img.size, "white")
+    background.alpha_composite(img)
+    background.convert("RGB").save(buf, format="PNG", optimize=True)
     return ImageContent(type="image", data=base64.b64encode(buf.getvalue()).decode(), mimeType="image/png")
 
 
 def _preview(paths: list[Path]) -> ImageContent | None:
-    png = next((p for p in paths if p.suffix == ".png"), None)
-    return _image(png) if png else None
+    path = next((p for p in paths if p.suffix == ".gif"), None)
+    path = path or next((p for p in paths if p.suffix == ".png"), None)
+    return _image(path) if path else None
 
 
 def _render(spec: dict[str, Any], name: str | None, formats: list[str] | None, preview: bool,
             base_dir: str | None) -> Content:
     spec = dict(spec)
-    output = dict(spec.get("output", {}))
-    fmts = list(formats or output.get("formats") or ["pdf", "png"])
-    preview_only = preview and "png" not in fmts
+    output = spec.get("output", {})
+    if not isinstance(output, dict):
+        return [_text({"ok": False, "errors": ["output must be a mapping"]})]
+    output = dict(output)
+    default_formats = ["gif"] if "animation" in spec else ["pdf", "png"]
+    fmts = formats if formats is not None else output.get("formats", default_formats)
+    if not isinstance(fmts, list) or not fmts or any(not isinstance(f, str) for f in fmts):
+        return [_text({"ok": False, "errors": ["formats must be a non-empty list of format names"]})]
+    fmts = list(dict.fromkeys(f.lower() for f in fmts))
+    preview_only = preview and "png" not in fmts and "gif" not in fmts
     if preview_only:
         fmts.append("png")
     output["formats"] = fmts
@@ -156,16 +169,43 @@ def validate_figure(spec: dict[str, Any], base_dir: str | None = None) -> str:
 @mcp.tool()
 def render_figure(spec: dict[str, Any], name: str | None = None, formats: list[str] | None = None,
                   preview: bool = True, base_dir: str | None = None) -> Content:
-    """Render a multi-panel figure spec to files (default PDF + PNG) and return their paths plus a PNG preview.
+    """Render a static or animated figure spec and return paths plus a first-frame PNG preview.
 
     Args:
-        spec: Figure spec (see figure_guide): {style, data, figure: {size, grid}, panels: [...], output}.
+        spec: Figure spec (see figure_guide). Add animation: {frames: [spec overrides], fps: 10,
+            loop: 0} for GIF; dictionaries merge with the base, lists replace. All plot types work.
         name: Output file stem (files land in FIGKIT_OUTPUT_DIR).
-        formats: Any of pdf, svg, png, eps, jpg, tif. Defaults to the spec's output.formats or [pdf, png].
+        formats: pdf, svg, png, eps, jpg, tif, gif. Default [pdf, png], or [gif] for animations.
+            Animation formats must include gif; additional formats save the first frame.
         preview: Attach a PNG preview image to the result.
         base_dir: Folder that relative image/font/plugin paths resolve against.
     """
     return _render(spec, name, formats, preview, base_dir)
+
+
+@mcp.tool()
+def images_to_gif(paths: list[str], name: str = "animation", settings: dict[str, Any] | None = None,
+                  preview: bool = True, base_dir: str | None = None) -> Content:
+    """Combine existing images in playback order into a GIF; return its path and first-frame preview.
+
+    Args:
+        paths: Image paths (first frame of each); relative to base_dir or FIGKIT_ASSET_DIR.
+        name: Output stem inside FIGKIT_OUTPUT_DIR.
+        settings: Optional fps (default 10) OR duration (ms scalar/list); loop (0 forever, null once),
+            size [width,height] (fit/pad), background (color or null transparent), colors (2-256),
+            dither (true), optimize (false), disposal (2). Timing rounds to 10 ms.
+        preview: Include a static preview of the first GIF frame.
+        base_dir: Base directory for relative image paths.
+    """
+    try:
+        sources = [_asset_dir(base_dir) / Path(p).expanduser() for p in paths]
+        path = save_gif(sources, _output_dir() / (_safe_name(name, "animation") + ".gif"), **(settings or {}))
+        result: Content = [_text({"ok": True, "files": [str(path)]})]
+        if preview:
+            result.append(_image(path))
+        return result
+    except Exception as exc:
+        return [_text({"ok": False, "errors": [f"{type(exc).__name__}: {exc}"]})]
 
 
 @mcp.tool()

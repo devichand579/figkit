@@ -19,6 +19,9 @@ Spec shape (all keys except `panels` are optional):
         from: [auroc, f1]             # panel ids/indices; default: every data panel
         params: {loc: center, ncols: 1}
     output: {path: figures/name, formats: [png, pdf], dpi: 300, pad: 2, tight_bbox: false}
+
+For GIFs, add animation: {frames: [spec overrides], fps: 10, loop: 0}.
+Each frame independently merges dictionaries with the base; lists replace. output.formats defaults to [gif].
 """
 
 from __future__ import annotations
@@ -158,6 +161,9 @@ def assign_slots(panels: list[Mapping[str, Any]], nrows: int, ncols: int) -> lis
 
 def validate_spec(spec: Mapping[str, Any], base_dir: str | Path = ".") -> list[str]:
     """Return human-readable problems without rendering; empty list means the spec is valid."""
+    if isinstance(spec, Mapping) and "animation" in spec:
+        from figkit.animation import validate_animation
+        return validate_animation(spec, base_dir)
     with asset_dir(base_dir):
         return _validate(spec, base_dir)
 
@@ -222,6 +228,8 @@ def _load_spec_plugins(spec: Mapping[str, Any], base_dir: str | Path) -> None:
 
 def build_figure(spec: Mapping[str, Any], base_dir: str | Path = ".") -> Figure:
     """Render a spec into a Figure without saving it."""
+    if "animation" in spec:
+        raise ValueError("Use render_spec or render_animation for animation specs")
     errors = validate_spec(spec, base_dir)
     if errors:
         raise ValueError("Invalid figure spec:\n  - " + "\n  - ".join(errors))
@@ -279,6 +287,9 @@ def render_spec(spec: Mapping[str, Any] | str | Path, base_dir: str | Path | Non
         base_dir = base_dir or spec_path.parent
         spec = load_spec(spec_path)
     base_dir = Path(base_dir or ".")
+    if "animation" in spec:
+        from figkit.animation import render_animation
+        return render_animation(spec, base_dir, out_path)
     output = dict(spec.get("output", {}))
     path = output.pop("path", "figures/figure")
     target = Path(out_path) if out_path else Path(os.path.normpath(base_dir / path))
